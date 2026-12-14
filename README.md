@@ -11,25 +11,30 @@
 
 **Iso-Gain-RLVR** 提出一种无需引入额外 KL 散度或全局学习率衰减的**细粒度样本级信用重分配机制**：
 
-1. **同题同奖励子组守恒约束（Same-Prompt Same-Reward Conservation）**  
-   对每个混合奖励题组内具有相同奖励标签的子组，施加权重扰动零和约束（单样本子组及非混合奖励题组满足 $`\delta_i = 0`$ ），保证原 Dr.GRPO 优势符号与组级奖励期望结构不被破坏：
+### 1.1 同题同奖励子组守恒约束（Same-Prompt Same-Reward Conservation）
 
-   ```math
-   \sum_{i \in (q, r)} \delta_i = 0
-   ```
+对每个混合奖励题组内具有相同奖励标签的子组，施加权重扰动零和约束（单样本子组及非混合奖励题组满足 $`\delta_i = 0`$ ），保证原 Dr.GRPO 优势符号与组级奖励期望结构不被破坏：
 
-2. **一阶等学习收益半空间约束（First-Order Iso-Gain Halfspace）**  
-   构造 AdamW 预条件下的学习方向 $`v_{\text{learn}}`$ 与保持代价方向 $`v_{\text{cost}}`$ ，通过中心有限差分（Central FD）求得逐 Rollout 方向导数 $`a_{\text{learn}}`$ 与 $`c_{\text{cost}}`$ 后，采用 **FP64 子组中心化与法向量归一化半空间投影** 求解最小代价权重扰动 $`\delta`$ （详见 [`src/task32_online_iso_gain/main_v1/src/iso_gain_solver.py`](src/task32_online_iso_gain/main_v1/src/iso_gain_solver.py)）：
+$$
+\sum_{i \in (q, r)} \delta_i = 0
+$$
 
-   ```math
-   a_{\text{learn}}^\top \delta \ge 0, \qquad \lVert \delta \rVert_2 \le R = 0.5, \qquad \lVert \delta \rVert_\infty \le \alpha = 0.5
-   ```
+### 1.2 一阶等学习收益半空间约束（First-Order Iso-Gain Halfspace）
 
-3. **Optimizer-aware 保持代价估计（Iso-Gain-M2 vs. Iso-Gain-Norm）**  
-   - **Iso-Gain-M2（主方法）**：维护在线 **Rolling All-Correct Anchor Buffer**（容量 80，严格取同 Seed 历史 8/8 全对且与当前 Batch 零重叠的 `K = 16` 道 Anchor），通过 AdamW 一阶/二阶矩预条件映射（`m2_preconditioned_anchor`）估计参数更新对历史已掌握题目的定向干扰代价。
-   - **Iso-Gain-Norm（强基线）**：使用 AdamW 真实更新范数方向（`adamw_vjp_global`）抑制更新幅值代价。
-4. **独立 FP32 FD 工作模型隔离（Isolated FP32 FD Worker）**  
-   针对主 BF16 策略模型直接做 `model.to(float32)` 有限差分会引入 ~43.97% BF16 梯度轨迹偏移的问题，生产版为 `Norm/M2` 初始化独立 FP32 工作模型（无共享 `data_ptr` 存储、不建立独立优化器状态），每步单向同步参数仅需 ~5–6 ms，将 FD 前后主模型零扰动梯度差异降至 `0.67%`（`cosine = 0.999978`）。
+构造 AdamW 预条件下的学习方向 $`v_{\text{learn}}`$ 与保持代价方向 $`v_{\text{cost}}`$ ，通过中心有限差分（Central FD）求得逐 Rollout 方向导数 $`a_{\text{learn}}`$ 与 $`c_{\text{cost}}`$ 后，采用 **FP64 子组中心化与法向量归一化半空间投影** 求解最小代价权重扰动 $`\delta`$ （详见 [`src/task32_online_iso_gain/main_v1/src/iso_gain_solver.py`](src/task32_online_iso_gain/main_v1/src/iso_gain_solver.py)）：
+
+$$
+a_{\text{learn}}^\top \delta \ge 0, \qquad \lVert \delta \rVert_2 \le R = 0.5, \qquad \lVert \delta \rVert_\infty \le \alpha = 0.5
+$$
+
+### 1.3 Optimizer-aware 保持代价估计（Iso-Gain-M2 vs. Iso-Gain-Norm）
+
+- **Iso-Gain-M2（主方法）**：维护在线 **Rolling All-Correct Anchor Buffer**（容量 80，严格取同 Seed 历史 8/8 全对且与当前 Batch 零重叠的 `K = 16` 道 Anchor），通过 AdamW 一阶/二阶矩预条件映射（`m2_preconditioned_anchor`）估计参数更新对历史已掌握题目的定向干扰代价。
+- **Iso-Gain-Norm（强基线）**：使用 AdamW 真实更新范数方向（`adamw_vjp_global`）抑制更新幅值代价。
+
+### 1.4 独立 FP32 FD 工作模型隔离（Isolated FP32 FD Worker）
+
+针对主 BF16 策略模型直接做 `model.to(float32)` 有限差分会引入 ~43.97% BF16 梯度轨迹偏移的问题，生产版为 `Norm/M2` 初始化独立 FP32 工作模型（无共享 `data_ptr` 存储、不建立独立优化器状态），每步单向同步参数仅需 ~5–6 ms，将 FD 前后主模型零扰动梯度差异降至 `0.67%`（`cosine = 0.999978`）。
 
 ---
 
@@ -100,13 +105,12 @@ IsoGain/
 - **冻结协议**：`Qwen3-0.6B-Base`，`lr = 1e-6`（constant），`batch_size = 64 × 8 = 512`，`max_response_length = 2048`，`fixed_denominator = 1,048,576`，`official_aligned` Dr.GRPO（`actor_recomputed` old logprob，`clip_ratio_c = 3.0`，无 KL/Entropy/Advantage std 归一化）。
 - **验证规模**：3 个独立 Seed（`0, 1, 2`）均完成 900 次真实优化器更新（累计 2,700 步、1,382,400 条训练 Rollout），完成 72 个 Fresh 评价状态 + 共享 Base 共 1,168,000 条 500 题 × 32 采样评价记录，无长度失控与 Scorer 异常。
 - **稳定超机会遗忘观测**（条件超几何遗忘定义如下）：
-
-  ```math
-  I_q = \mathbb{I}\!\left[c_s \ge 24 \land c_s - c_t \ge 9\right], \qquad F_{\text{excess}} = F_{\text{observed}} - E_{\text{chance}}
-  ```
-
   - **Step 400 → 600**：`F_observed = [3, 3, 4]`，`F_excess ≈ [2.435, 2.338, 3.452]`
   - **Step 400 → 900**：`F_observed = [6, 3, 11]`，`F_excess ≈ [5.435, 2.363, 10.405]`（全部 20 例严苛遗忘在对应前后评价状态中均无生成截断）。
+
+$$
+I_q = \mathbb{I}\!\left[c_s \ge 24 \land c_s - c_t \ge 9\right], \qquad F_{\text{excess}} = F_{\text{observed}} - E_{\text{chance}}
+$$
 
 ### 阶段三：在线 Iso-Gain 隔离验证（Task32-R5.2 & R6）
 - **Task32-R5.2 协议恢复与四组冻结 Batch 验证**（Step 382 恢复 + Step 383 冻结 Batch，16 道真实历史 Anchor `5904 tokens`，详见 [`results/task32_r5_2_protocol_corrected_validation.json`](results/task32_r5_2_protocol_corrected_validation.json)）：
