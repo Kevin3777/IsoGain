@@ -109,7 +109,7 @@ IsoGain/
   - **Step 400 → 900**：`F_observed = [6, 3, 11]`，`F_excess ≈ [5.435, 2.363, 10.405]`（全部 20 例严苛遗忘在对应前后评价状态中均无生成截断）。
 
 $$
-I_q = \mathbb{I}\!\left[c_s \ge 24 \land c_s - c_t \ge 9\right], \qquad F_{\text{excess}} = F_{\text{observed}} - E_{\text{chance}}
+I_q = \mathbb{I}\left[c_s \ge 24 \land c_s - c_t \ge 9\right], \qquad F_{\text{excess}} = F_{\text{observed}} - E_{\text{chance}}
 $$
 
 ### 阶段三：在线 Iso-Gain 隔离验证（Task32-R5.2 & R6）
