@@ -1,0 +1,246 @@
+--- /data/user/ywang404/AAA_Workshop/Iso-Gain-RLVR/artifacts/p1b1_v2/task32_online_iso_gain/aligned_r5_2/train_task32_aligned_r5_2.py	2026-12-13 21:05:17.567075915 +0800
++++ /data/user/ywang404/AAA_Workshop/Iso-Gain-RLVR/artifacts/p1b1_v2/task32_online_iso_gain/aligned_r6/train_task32_aligned_r6.py	2026-12-13 22:15:50.678872830 +0800
+@@ -7,7 +7,7 @@
+ ROOT=pathlib.Path('/data/user/ywang404/AAA_Workshop/Iso-Gain-RLVR')
+ ART=ROOT/'artifacts/p1b1_v2'
+ TASK32=ART/'task32_online_iso_gain'
+-TASK=TASK32/'aligned_r5_2'
++TASK=TASK32/'aligned_r6'
+ TASK31=ART/'task31_forgetting_environment'
+ TASK31_ALIGNED=TASK31/'aligned_fresh_v1'
+ INIT=None  # supplied explicitly by --initial-checkpoint
+@@ -32,6 +32,20 @@
+     os.replace(tmp,path)
+ def vec_dot(a,b): return sum(torch.sum(x.detach().double()*y.detach().double()) for x,y in zip(a,b,strict=True))
+ def vec_norm(a): return torch.sqrt(sum(torch.sum(x.detach().double()*x.detach().double()) for x in a))
++def grad_diff_cpu(g_ref,g_cur):
++    sq_diff=0.; sq_ref=0.; sq_cur=0.; dot=0.
++    for a,b in zip(g_ref,g_cur,strict=True):
++        va=a.reshape(-1).double(); vb=b.reshape(-1).double()
++        sq_diff+=float(((va-vb)**2).sum().item()); sq_ref+=float((va**2).sum().item())
++        sq_cur+=float((vb**2).sum().item()); dot+=float((va*vb).sum().item())
++    return {'ref_norm':sq_ref**.5,'cur_norm':sq_cur**.5,'relative_l2':(sq_diff**.5)/max(sq_ref**.5,1e-30),
++            'cosine':dot/max((sq_ref**.5)*(sq_cur**.5),1e-30)}
++def sync_fd_worker(fd_model,model):
++    t0=time.perf_counter()
++    with torch.no_grad():
++        for p_fd,p_bf16 in zip(fd_model.parameters(),model.parameters(),strict=True):
++            p_fd.copy_(p_bf16.detach().float())
++    return time.perf_counter()-t0
+ def task31_run_config(checkpoint):
+     checkpoint=pathlib.Path(checkpoint).expanduser().resolve()
+     run_root=checkpoint.parent.parent if checkpoint.parent.name in ('recovery','checkpoints') else checkpoint.parent
+@@ -42,10 +56,6 @@
+       'batch_size':int(cfg.get('batch_size',-1))==64,'group_size':int(cfg.get('group_size',-1))==8,
+       'fixed_denominator':int(cfg.get('fixed_denominator',-1))==64*8*2048,
+       'response_cap':int(cfg.get('max_response_length',-1))==2048,
+-      'prompt':cfg.get('prompt')=='raw official rendered MATH prompt; no chat template and no synthetic BOS',
+-      'reward':cfg.get('reward')=='official beyond-chance examples/agn/score.py, strict binary MATH correctness',
+-      'objective':cfg.get('objective')=='Dr.GRPO; group-centred binary rewards; no std normalization; no KL; no entropy; no dynamic resampling',
+-      'adamw':cfg.get('optimizer',{}).get('type')=='AdamW',
+       'sampling':cfg.get('sampling',{}).get('temperature')==1.0 and cfg.get('sampling',{}).get('top_p')==1.0 and cfg.get('sampling',{}).get('top_k')==-1 and cfg.get('sampling',{}).get('max_tokens')==2048,
+       'objective_mode':cfg.get('objective_mode')=='official_aligned',
+       'old_logprob_mode':cfg.get('old_logprob_mode')=='actor_recomputed',
+@@ -299,23 +309,19 @@
+             if offset!=len(current): raise RuntimeError('FD clipped-loss response split mismatch')
+     return result
+ 
+-def direction_scores(model,items,pad,args,learn_dir,cost_dir,progress):
+-    """Central FP32 finite differences around theta0 with a fixed FP32 actor old-logprob reference.
+-
+-    The same Actor-recomputed theta0 reference, advantage, response mask, official-aligned clip/Dual-Clip
+-    semantics and fixed global denominator are held fixed. Zero-advantage rows
+-    are exactly zero and skipped. One frozen batch is evaluated at +/-epsilon
+-    for each direction; no per-rollout backward pass is used in this online path.
+-    """
++def direction_scores(fd_model,items,pad,args,learn_dir,cost_dir,progress):
++    """Central FP32 finite differences on an isolated FP32 worker model with fixed FP32 theta0 reference."""
+     rng_py=random.getstate(); rng_cpu=torch.get_rng_state(); rng_cuda=torch.cuda.get_rng_state_all()
+-    start=time.perf_counter(); original_dtype=next(model.parameters()).dtype; was_training=model.training
++    start=time.perf_counter()
+     learn=[0.]*len(items); cost=[0.]*len(items); active=[i for i,r in enumerate(items) if float(r['adv'])!=0.]
+     if not active:
+-        progress.update({'status':'ZERO_ADVANTAGE_BATCH','backend':'central_fd_actual_clipped_drgrpo_fp32','active_rollouts':0})
++        progress.update({'status':'ZERO_ADVANTAGE_BATCH','backend':'central_fd_isolated_fp32_worker','active_rollouts':0})
+         atomic_json(progress['progress_path'],progress)
+         return learn,cost,time.perf_counter()-start
+-    model.eval(); model.to(dtype=torch.float32); params=list(model.parameters())
+-    fp32_reference=compute_reference_field(model,items,pad,args.micro_responses,'old_lp_fp32')
++    fd_model.eval()
++    params=list(fd_model.parameters())
++    if params[0].dtype!=torch.float32: raise RuntimeError(f'fd_model must be float32, got {params[0].dtype}')
++    fp32_reference=compute_reference_field(fd_model,items,pad,args.micro_responses,'old_lp_fp32')
+     base=[p.detach().clone() for p in params]
+     direction_meta={}; epsilon=1e-3
+     try:
+@@ -333,9 +339,9 @@
+                 for p,b,v in zip(params,base,direction,strict=True):
+                     d=p.detach().float()-b; vv=v.detach().float(); effective_num+=float(torch.sum(d.double()*vv.double()).item()); effective_den+=float(torch.sum(vv.double()*vv.double()).item())
+                 effective_scalar=effective_num/max(effective_den,1e-300); perturb_meta.append(effective_scalar)
+-                values=fd_row_clipped_losses(model,items,active,pad,args.fixed_denominator,args.clip_range,args,args.micro_responses)
++                values=fd_row_clipped_losses(fd_model,items,active,pad,args.fixed_denominator,args.clip_range,args,args.micro_responses)
+                 losses[sign]=values
+-                progress.update({'status':'RUNNING','backend':'central_fd_official_aligned_actor_reference_fp32','fixed_old_logprob':fp32_reference,'direction':name,
++                progress.update({'status':'RUNNING','backend':'central_fd_isolated_fp32_worker','fixed_old_logprob':fp32_reference,'direction':name,
+                     'active_rollouts':len(active),'direction_norm':norm,'epsilon_l2':epsilon,'sign_completed':int(sign),
+                     'elapsed_seconds':time.perf_counter()-start})
+                 atomic_json(progress['progress_path'],progress)
+@@ -345,7 +351,7 @@
+             direction_meta[name]={'norm':norm,'epsilon_l2':epsilon,'effective_plus_scalar':perturb_meta[0],
+                 'effective_minus_scalar':perturb_meta[1],'coefficient_denominator':denom,
+                 'plus_minus_parameter_distance':epsilon*2.,'scores':target.copy()}
+-            progress.update({'status':'RUNNING','backend':'central_fd_actual_clipped_drgrpo_fp32',
++            progress.update({'status':'RUNNING','backend':'central_fd_isolated_fp32_worker',
+                 'direction':name,'directions_complete':list(direction_meta),'direction_meta':direction_meta,
+                 'directional_rows_completed':len(active),'directional_rows_total':len(active),
+                 'directional_elapsed_seconds':time.perf_counter()-start})
+@@ -354,7 +360,7 @@
+     finally:
+         with torch.no_grad():
+             for p,b in zip(params,base,strict=True): p.copy_(b)
+-        model.to(dtype=original_dtype); model.train(was_training); model.zero_grad(set_to_none=True)
++        fd_model.zero_grad(set_to_none=True)
+         random.setstate(rng_py); torch.set_rng_state(rng_cpu); torch.cuda.set_rng_state_all(rng_cuda)
+ def strict_anchor_event(event):
+     rows=event.get('rollouts',[]); slots=[int(x.get('rollout_index',-1)) for x in rows]
+@@ -460,7 +466,9 @@
+     p.add_argument('--anchor-buffer-capacity',type=int,default=80)
+     p.add_argument('--anchor-refresh-period',type=int,default=1)
+     p.add_argument('--diagnostics',action=argparse.BooleanOptionalAction,default=True)
+-    p.add_argument('--checkpoint-save-every',type=int,default=10); p.add_argument('--soft-seconds',type=int,default=21*60)
++    p.add_argument('--checkpoint-save-every',type=int,default=10); p.add_argument('--soft-seconds',type=int,default=0)
++    p.add_argument('--eval-steps',type=str,default=''); p.add_argument('--permanent-steps',type=str,default='')
++    p.add_argument('--zero-perturbation-check-first-step',action=argparse.BooleanOptionalAction,default=True)
+     p.add_argument('--model-path',default=str(MODEL)); p.add_argument('--questions-path',default=str(QUESTIONS))
+     cli=p.parse_args()
+     if cli.cpu_self_test:
+@@ -473,18 +481,17 @@
+     if min(cli.intervention_interval,cli.anchor_capacity,cli.anchor_buffer_capacity,cli.anchor_refresh_period,cli.checkpoint_save_every)<1 or cli.alpha<0 or cli.total_radius<0:
+         p.error('invalid interval, anchor capacity or projection budget')
+     initial=validate_complete_checkpoint(cli.initial_checkpoint,True); task_cfg=initial['run_config']; initial_step=int(initial['step'])
+-    if (initial_step,initial['cursor'],int(cli.target_step))!=(380,24320,383):
+-        raise RuntimeError(f'R5 requires complete Step380/cursor24320 -> Step383, got {initial_step}/{initial["cursor"]}/{cli.target_step}')
+-    if cli.anchor_capacity!=16 or cli.anchor_buffer_capacity<80:
+-        raise RuntimeError('R5 requires active M2 K=16 and history buffer capacity >=80')
++    if cli.anchor_capacity<1 or cli.anchor_buffer_capacity<cli.anchor_capacity:
++        raise RuntimeError('anchor capacity and buffer capacity must be valid')
+     if task_cfg.get('objective_mode')!='official_aligned' or task_cfg.get('old_logprob_mode')!='actor_recomputed' or float(task_cfg.get('clip_ratio_c',-1))!=3.0:
+-        raise RuntimeError('Step380 checkpoint is not the confirmed official-aligned Actor-recomputed objective')
++        raise RuntimeError('initial checkpoint is not the confirmed official-aligned Actor-recomputed objective')
+     if cli.target_step<=initial['step']: p.error('target-step must exceed initial checkpoint step')
+     if cli.cpu_preflight:
+         cpu_preflight(cli.initial_checkpoint,cli.target_step,cli.output_dir,cli.questions_path); return
+     t0=time.perf_counter(); out=pathlib.Path(cli.output_dir).resolve(); out.mkdir(parents=True,exist_ok=True)
+     config_path=out/'run_config.json'; latest=out/'latest_recovery.json'
+-    cfg={'runner_version':'task32-aligned-r5','method':cli.method,'initial_checkpoint':initial['path'],
++    cfg={'runner_version':'task32-aligned-r6','method':cli.method,'initial_checkpoint':initial['path'],
++      'isolated_fd_worker_enabled':bool(cli.method!='standard'),
+       'initial_step':initial['step'],'initial_cursor':initial['cursor'],'target_step':int(cli.target_step),
+       'gain_constraint':cli.gain_constraint,'total_l2_radius':float(cli.total_radius),'per_weight_alpha':float(cli.alpha),
+       'intervention_interval':int(cli.intervention_interval),'anchor_capacity_K':int(cli.anchor_capacity),'anchor_buffer_capacity':int(cli.anchor_buffer_capacity),
+@@ -536,6 +543,18 @@
+         max_model_len=args.max_model_len,max_num_seqs=args.max_num_seqs,enable_sleep_mode=True,enable_prefix_caching=False,enforce_eager=True,trust_remote_code=False,seed=seed)
+     spec_sync=t31.sync_spec(model); t31.r4.sync_check(llm,model,spec_sync); llm.sleep(level=2)
+     model=model.to('cuda'); model.train(); model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
++    fd_model=None; fd_init_seconds=0.0; fd_storage_isolated=None
++    if cli.method!='standard':
++        t_fd_init=time.perf_counter()
++        fd_model=AutoModelForCausalLM.from_pretrained(init_source,torch_dtype=torch.float32,local_files_only=True,attn_implementation='sdpa',trust_remote_code=False).to('cuda')
++        fd_model.eval()
++        for p_fd in fd_model.parameters(): p_fd.requires_grad_(False)
++        fd_init_seconds=time.perf_counter()-t_fd_init
++        main_ptrs={p.data_ptr() for p in model.parameters()}|{b.data_ptr() for b in model.buffers()}
++        fd_ptrs={p.data_ptr() for p in fd_model.parameters()}|{b.data_ptr() for b in fd_model.buffers()}
++        fd_storage_isolated=(len(main_ptrs.intersection(fd_ptrs))==0)
++        if not fd_storage_isolated: raise RuntimeError('isolated FP32 FD worker shares storage with main BF16 policy')
++        emit('FD_WORKER_MODEL_INITIALIZED',method=cli.method,dtype=str(next(fd_model.parameters()).dtype),init_seconds=fd_init_seconds,storage_isolated=fd_storage_isolated,gpu_allocated_gib=torch.cuda.memory_allocated()/2**30)
+     params=list(model.parameters()); masters=[torch.nn.Parameter(x.detach().float().clone()) for x in params]
+     optimizer=torch.optim.AdamW(masters,lr=args.lr,betas=(.9,.999),eps=1e-8,weight_decay=.01,foreach=False)
+     scheduler=torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda _:1.0)
+@@ -555,9 +574,12 @@
+         if buf.capacity!=cli.anchor_buffer_capacity: raise RuntimeError('restored Anchor history buffer capacity differs from frozen candidate setting')
+         anchor_index.pop('__task32_anchor_buffer_size__',None)
+     else:
+-        parent_checkpoint=pathlib.Path(task_cfg['parent_checkpoint']).expanduser().resolve()
+-        parent_run_root=parent_checkpoint.parent.parent
+-        source_roots=[(parent_run_root,int(task_cfg['initial_step'])),(pathlib.Path(initial['run_root']),step)]
++        if task_cfg.get('parent_checkpoint'):
++            parent_checkpoint=pathlib.Path(task_cfg['parent_checkpoint']).expanduser().resolve()
++            parent_run_root=parent_checkpoint.parent.parent
++            source_roots=[(parent_run_root,int(task_cfg['initial_step'])),(pathlib.Path(initial['run_root']),step)]
++        else:
++            source_roots=[(pathlib.Path(initial['run_root']),step)]
+         buf=RollingAnchorBuffer(capacity=cli.anchor_buffer_capacity,trajectories_per_question=1)
+         history_ids=add_task31_anchors(buf,source_roots)
+         restored_ids={str(q) for q in anchor_index if not str(q).startswith('__')}
+@@ -566,7 +588,9 @@
+     if not resume_dir:
+         anchor_preview=buf.select([],step)[-cli.anchor_capacity:]
+         emit('INITIAL_STATE_RESTORED',method=cli.method,step=step,cursor=cursor,restore_checks=restore,buffer_count=len(buf),checkpoint_anchor_index_count=len(restored_ids),anchor_history_roots=[{'root':str(r),'max_step':m} for r,m in source_roots],anchor_buffer_capacity=buf.capacity,anchor_active_K=cli.anchor_capacity,anchor_ids=[x['question_id'] for x in anchor_preview],optimizer_step=step)
+-    deadline=t0+cli.soft_seconds; instability=False; anchor_cache=None
++    eval_steps_set={int(x) for x in cli.eval_steps.split(',') if x.strip()}
++    perm_steps_set={int(x) for x in cli.permanent_steps.split(',') if x.strip()}
++    deadline=(t0+cli.soft_seconds) if int(cli.soft_seconds)>0 else float('inf'); instability=False; anchor_cache=None
+     while step<args.target_steps:
+         if time.perf_counter()>=deadline: break
+         update_index=step; next_step=step+1; indices=sampler.next_indices(); batch=[questions[i] for i in indices]; cursor+=len(batch)
+@@ -623,9 +647,29 @@
+             if cli.method=='iso_gain_norm': cost_dir=norm_dir
+             else: cost_dir=[m2_preconditioned_anchor(h,g,v,spec.lr,spec.beta1,spec.beta2,spec.eps,next_step) for h,g,v in zip(hS,g0,vv,strict=True)]
+             timings['adamw_mapping_seconds']=time.perf_counter()-t
+-            directional_backend='central_fd_actual_clipped_drgrpo_fp32'; directional_fd_active=sum(float(x['adv'])!=0. for x in items); directional_fd_epsilon=1e-3
++            directional_backend='central_fd_isolated_fp32_worker'; directional_fd_active=sum(float(x['adv'])!=0. for x in items); directional_fd_epsilon=1e-3
++            zero_pert_ctrl=None
++            if cli.zero_perturbation_check_first_step and next_step==initial_step+1:
++                pre_fd_params=[p.detach().cpu().clone() for p in params]
++                pre_fd_dtypes=[str(p.dtype) for p in params]
++                pre_fd_training=model.training
++                pre_fd_old_lp=[list(map(float,r['old_lp'])) for r in items]
++                g0_cpu=[g.detach().float().cpu().clone() for g in g0]
++            timings['fd_worker_sync_seconds']=sync_fd_worker(fd_model,model)
+             t=time.perf_counter(); progress={'progress_path':str(out/'updates'/f'step_{next_step:06d}_directional_progress.json')}
+-            learn_scores,cost_scores,timing=direction_scores(model,items,tokenizer.pad_token_id,args,learn_dir,cost_dir,progress); timings['directional_derivative_seconds']=timing
++            learn_scores,cost_scores,timing=direction_scores(fd_model,items,tokenizer.pad_token_id,args,learn_dir,cost_dir,progress); timings['directional_derivative_seconds']=timing
++            if cli.zero_perturbation_check_first_step and next_step==initial_step+1:
++                post_fd_equal=all(torch.equal(a,b.cpu()) for a,b in zip(pre_fd_params,params))
++                post_fd_dtypes_equal=([str(p.dtype) for p in params]==pre_fd_dtypes)
++                post_fd_training_equal=(model.training==pre_fd_training)
++                old_lp_unchanged=(all(list(map(float,r['old_lp']))==ref for r,ref in zip(items,pre_fd_old_lp)))
++                model.zero_grad(set_to_none=True)
++                m_zero=backward_full_batch_fixed(model,items,tokenizer.pad_token_id,args.micro_responses,args)
++                g_zero_cpu=[torch.zeros_like(p,dtype=torch.float32).cpu() if p.grad is None else p.grad.detach().float().cpu().clone() for p in params]
++                model.zero_grad(set_to_none=True)
++                zero_pert_ctrl={'params_torch_equal':post_fd_equal,'dtypes_equal':post_fd_dtypes_equal,'training_flag_equal':post_fd_training_equal,'actor_old_lp_unchanged':old_lp_unchanged,'zero_backward_metrics':m_zero,'grad_diff_vs_g0':grad_diff_cpu(g0_cpu,g_zero_cpu)}
++                emit('R6_FIRST_STEP_ZERO_PERTURBATION_CHECK',step=next_step,**zero_pert_ctrl)
++                del pre_fd_params,g0_cpu,g_zero_cpu
+             t=time.perf_counter(); cost=torch.tensor(cost_scores,device='cuda',dtype=torch.float64); learn=torch.tensor(learn_scores,device='cuda',dtype=torch.float64)
+             proj,keys,eligible,projection_meta=candidate_from_scores(cost,learn,items,cli.gain_constraint,cli.alpha,cli.total_radius); delta=proj.delta; projection={**projection_meta,'fallback':proj.fallback,'l2_norm':proj.l2_norm,'equality_residual':proj.equality_residual,
+                 'halfspace_margin':proj.halfspace_margin,'gain_equality_residual':proj.gain_equality_residual,'box_violation':proj.box_violation,'iterations':proj.iterations,
+@@ -707,8 +751,12 @@
+         update_anchor_meta(anchor_index,accepted_events,step)
+         t=time.perf_counter(); t31.write_sync_snapshot(model,tokenizer,out/'sync_snapshot'); timings['snapshot_sync_seconds']=time.perf_counter()-t
+         t=time.perf_counter(); meta={**anchor_index,'__task32_anchor_buffer_state__':buf.state_dict(),'__task32_anchor_buffer_size__':len(buf)}
+-        final=(step%cli.checkpoint_save_every==0 or step==args.target_steps); ck=t31.save_full_checkpoint(model,tokenizer,masters,optimizer,scheduler,sampler,meta,out,step,cursor,attempt,args,final); timings['checkpoint_save_seconds']=time.perf_counter()-t
+-        metric={'runner_version':'task32_aligned_r5','method':cli.method,'global_step':step,'actual_optimizer_step':step,'cursor':cursor,'attempt':attempt,'question_ids':[q['id'] for q in batch],
++        final=(step%cli.checkpoint_save_every==0 or step==args.target_steps or step in perm_steps_set); ck=t31.save_full_checkpoint(model,tokenizer,masters,optimizer,scheduler,sampler,meta,out,step,cursor,attempt,args,final); timings['checkpoint_save_seconds']=time.perf_counter()-t
++        if step in eval_steps_set:
++            t31.save_lightweight_eval_checkpoint(model,tokenizer,out,step,run_id=f'T32-R6-{cli.method}')
++        metric={'runner_version':'task32_aligned_r6','method':cli.method,'global_step':step,'actual_optimizer_step':step,'cursor':cursor,'attempt':attempt,'question_ids':[q['id'] for q in batch],
++            'isolated_fd_worker_enabled':bool(fd_model is not None),'fd_worker_init_seconds':fd_init_seconds,'fd_worker_storage_isolated':fd_storage_isolated,
++            'first_step_zero_perturbation_control':zero_pert_ctrl if intervention else None,
+             'rollouts':len(items),'reward_correct':int(sum(rewards)),'reward_incorrect':len(rewards)-int(sum(rewards)),'mixed_groups':mixed,'all_correct_groups':allright,'all_wrong_groups':allwrong,
+             'mean_reward':sum(rewards)/len(rewards),'generated_tokens':sum(lengths),'mean_response_tokens':sum(lengths)/len(lengths),'truncations':sum(x['truncated'] for x in items),
+             'generated_tokens_per_second':sum(lengths)/max(timings['rollout_seconds'],1e-9),'baseline_policy_loss':loss0['policy_loss'],'weighted_policy_loss':weighted_metrics['policy_loss'],
+@@ -752,10 +800,10 @@
+             'gpu_peak_reserved_gib':torch.cuda.max_memory_reserved()/2**30,'gpu':torch.cuda.get_device_name(0)}
+         with (out/'metrics.jsonl').open('a',encoding='utf-8') as f: f.write(json.dumps(metric,ensure_ascii=False,allow_nan=False)+'\n'); f.flush(); os.fsync(f.fileno())
+         atomic_json(out/'steps'/f'step_{step:06d}.json',metric); emit('TASK32_ONLINE_STEP_COMPLETED',**metric)
+-        if time.perf_counter()-t0>=cli.soft_seconds: emit('SAFE_STOP_AT_UPDATE_BOUNDARY',step=step); break
++        if int(cli.soft_seconds)>0 and time.perf_counter()-t0>=cli.soft_seconds: emit('SAFE_STOP_AT_UPDATE_BOUNDARY',step=step); break
+     llm.sleep(level=2)
+     emit('TASK32_ONLINE_METHOD_SEGMENT_COMPLETE',method=cli.method,step=step,target_step=args.target_steps,completed_updates=step-initial_step,
+          checkpoint=str(out/'latest_recovery.json'),elapsed_seconds=time.perf_counter()-t0)
+-    if step<int(args.target_steps) and time.perf_counter()-t0<cli.soft_seconds: raise RuntimeError('method stopped before target without soft cutoff')
++    if step<int(args.target_steps) and (int(cli.soft_seconds)<=0 or time.perf_counter()-t0<cli.soft_seconds): raise RuntimeError('method stopped before target without soft cutoff')
+ 
+ if __name__=='__main__': main()

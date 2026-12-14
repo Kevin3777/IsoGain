@@ -1,0 +1,55 @@
+# Model weights, optimizer states, and large checkpoints
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.gguf
+*.onnx
+*.tar
+*.tar.gz
+*.zip
+*.7z
+
+# Large raw rollout / prediction dumps
+*.jsonl.gz
+prediction_parts/
+checkpoints/
+eval_checkpoints/
+recovery/
+sync_snapshot/
+
+# Python & caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime logs, PIDs, locks, temp directories
+*.log
+*.out
+*.err
+*.pid
+*.lock
+.tmp*
+tmp/
+cache/
+scratch/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Credentials & sealed evaluation data
+.env
+*.pem
+*.key
+*lockbox*
+*target_t*
+*independent_test*

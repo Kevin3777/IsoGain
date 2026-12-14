@@ -1,0 +1,64 @@
+{
+  "arm_id": "T32-MAIN-NORM-S0-S400-S900_step500",
+  "orig": {
+    "accuracy": 0.7278125,
+    "pass_at_32": 0.94,
+    "truncation_rate": 0.0018125,
+    "mean_response_tokens": 407.054625,
+    "generation_wall_seconds": 661.726,
+    "generation_tokens_per_second": 9842.25192904616,
+    "forgetting_vs_400": {
+      "F_observed": 2,
+      "E_chance": 0.05609034301376271,
+      "F_excess": 1.9439096569862373,
+      "L_observed_symmetric": 2,
+      "step400_mastered_count": 325,
+      "mastered_prob_delta_mean": -0.002403846153846154,
+      "mastered_pos_deg_mean": 0.017403846153846155
+    }
+  },
+  "fast": {
+    "accuracy": 0.7274375,
+    "pass_at_32": 0.94,
+    "truncation_rate": 0.00225,
+    "mean_response_tokens": 407.1575,
+    "generation_wall_seconds": 306.756,
+    "generation_tokens_per_second": 21236.8136238574,
+    "speedup_ratio": 2.157173779811968,
+    "evaluator_version": "task32_main_eval_fast_v1",
+    "inference_config": {
+      "max_num_seqs": 1024,
+      "request_batch_size": 4000,
+      "gpu_memory_utilization": 0.9,
+      "max_model_len": 4096,
+      "enable_prefix_caching": true,
+      "enforce_eager": true
+    },
+    "forgetting_vs_400": {
+      "F_observed": 2,
+      "E_chance": 0.053829131184327056,
+      "F_excess": 1.946170868815673,
+      "L_observed_symmetric": 1,
+      "step400_mastered_count": 325,
+      "mastered_prob_delta_mean": -0.002692307692307692,
+      "mastered_pos_deg_mean": 0.017596153846153845
+    }
+  },
+  "equivalence": {
+    "request_count": 16000,
+    "per_request_reward_agreement_rate": 0.99275,
+    "per_request_exact_token_match_rate": 0.9448125,
+    "accuracy_diff_fast_minus_orig": -0.0003750000000000142,
+    "accuracy_diff_bootstrap_95ci": [
+      -0.0018125,
+      0.001125
+    ],
+    "per_question_correct_count_diff_mean": -0.012,
+    "per_question_correct_count_diff_std": 0.5219203019649709,
+    "per_question_correct_count_max_abs_diff": 4,
+    "per_question_nonzero_diff_count": 54,
+    "F_observed_diff": 0,
+    "F_excess_diff": 0.0022612118294356165,
+    "mastered_prob_delta_diff": -0.0002884615384615382
+  }
+}

@@ -1,0 +1,16 @@
+import csv,fcntl
+from pathlib import Path
+p=Path('/data/user/ywang404/AAA_Workshop/Iso-Gain-RLVR/artifacts/p1b1_v2/task27_active_control/PARALLEL_RESEARCH_JOB_LEDGER.csv')
+rows=[
+ {'batch_id':'P2-P8','branch_id':'SHARED_S_IMPORT','task':'Shared S anchor gradient import attempt','job_id':'1078090','partition':'debug','gpu':'1','state':'FAILED','elapsed':'00:00:21','exit_code':'1:0','output_dir':'task27_active_control/phase0/shared_S_anchor_gradients_step20_fp32','checkpoint':'Step20','scientific_status':'NO_OUTPUT','notes':'ModuleNotFoundError task19_fp32_eval before model load'},
+ {'batch_id':'P2-P8','branch_id':'SHARED_S','task':'Shared S anchor gradient shards','job_id':'1078110','partition':'debug','gpu':'1','state':'TIMEOUT','elapsed':'00:30:01','exit_code':'0:0','output_dir':'task27_active_control/phase0/shared_S_anchor_gradients_step20_fp32','checkpoint':'Step20','scientific_status':'19_OF_19_GRADIENTS_SAVED_MERGE_INCOMPLETE','notes':'All S gradient and scalar files persisted; original seven-pass merge timed out'},
+ {'batch_id':'P2-P8','branch_id':'SHARED_S_MERGE_R2','task':'Single-pass shared S merge attempt','job_id':'1078414','partition':'debug','gpu':'1','state':'FAILED','elapsed':'00:00:02','exit_code':'1:0','output_dir':'task27_active_control/phase0/Px/frozen_inputs/hbar_Splus_Px.f32','checkpoint':'Step20','scientific_status':'NO_VALID_OUTPUT','notes':'Falsey target_rows_opened integer 0 rejected by merger precheck'},
+ {'batch_id':'P2-P8','branch_id':'SHARED_S_MERGE_R2_BACKUP','task':'Single-pass shared S merge backup','job_id':'1078434','partition':'debug','gpu':'1','state':'PENDING_HELD','elapsed':'00:00:00','exit_code':'','output_dir':'task27_active_control/phase0/Px/frozen_inputs/hbar_Splus_Px.f32','checkpoint':'Step20','scientific_status':'BACKUP_HELD_ACD_REPLACEMENT_RUNNING','notes':'Held after replacement 1078437 entered RUNNING'},
+ {'batch_id':'P2-P8','branch_id':'SHARED_S_MERGE_R2','task':'Single-pass shared S merge','job_id':'1078437','partition':'acd_u','gpu':'1','state':'RUNNING','elapsed':'00:04:49','exit_code':'0:0','output_dir':'task27_active_control/phase0/Px/frozen_inputs/hbar_Splus_Px.f32','checkpoint':'Step20','scientific_status':'RUNNING','notes':'One-pass tiled FP64 accumulation across 19 S gradients and seven batch masks; target not read'},
+ {'batch_id':'P2-P8','branch_id':'BATCH_DIRECTIONS_ARRAY','task':'P2-P8 batch-specific direction construction','job_id':'1078482','partition':'acd_u','gpu':'1x3_max_concurrent','state':'PENDING_DEPENDENCY','elapsed':'00:00:00','exit_code':'','output_dir':'task27_active_control/phase0/Px/directions','checkpoint':'Step20','scientific_status':'NOT_STARTED','notes':'Array tasks 2-8 throttled to 3 concurrent; afterok dependency on 1078437'}
+]
+with p.open('a',newline='',encoding='utf-8') as f:
+ fcntl.flock(f,fcntl.LOCK_EX)
+ w=csv.DictWriter(f,fieldnames=['batch_id','branch_id','task','job_id','partition','gpu','state','elapsed','exit_code','output_dir','checkpoint','scientific_status','notes'])
+ for r in rows:w.writerow(r)
+ f.flush()

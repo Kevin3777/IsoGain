@@ -1,0 +1,271 @@
+{
+  "base_step0_dir": null,
+  "seeds": {
+    "S0": [
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step020",
+        "accuracy": 0.5036875,
+        "pass_at_32": 0.93,
+        "mean_response_tokens": 580.268625,
+        "truncation_rate": 0.0544375,
+        "F": 0,
+        "E": 0.1303460427592495,
+        "F_beyond": -0.1303460427592495
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step040",
+        "accuracy": 0.600125,
+        "pass_at_32": 0.936,
+        "mean_response_tokens": 511.0196875,
+        "truncation_rate": 0.03325,
+        "F": 0,
+        "E": 0.1157166869228196,
+        "F_beyond": -0.1157166869228196
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step060",
+        "accuracy": 0.62975,
+        "pass_at_32": 0.936,
+        "mean_response_tokens": 473.65025,
+        "truncation_rate": 0.022375,
+        "F": 0,
+        "E": 0.1148853112069135,
+        "F_beyond": -0.1148853112069135
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step080",
+        "accuracy": 0.648125,
+        "pass_at_32": 0.938,
+        "mean_response_tokens": 444.67925,
+        "truncation_rate": 0.0125625,
+        "F": 0,
+        "E": 0.07554265090368967,
+        "F_beyond": -0.07554265090368967
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step100",
+        "accuracy": 0.6530625,
+        "pass_at_32": 0.924,
+        "mean_response_tokens": 432.6411875,
+        "truncation_rate": 0.010375,
+        "F": 0,
+        "E": 0.10331122905278557,
+        "F_beyond": -0.10331122905278557
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step120",
+        "accuracy": 0.6685625,
+        "pass_at_32": 0.932,
+        "mean_response_tokens": 432.326,
+        "truncation_rate": 0.00975,
+        "F": 0,
+        "E": 0.08586045505362282,
+        "F_beyond": -0.08586045505362282
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step140",
+        "accuracy": 0.676875,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 431.319625,
+        "truncation_rate": 0.00775,
+        "F": 0,
+        "E": 0.0837414377196087,
+        "F_beyond": -0.0837414377196087
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step160",
+        "accuracy": 0.679125,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 421.98475,
+        "truncation_rate": 0.008,
+        "F": 0,
+        "E": 0.08649846520347024,
+        "F_beyond": -0.08649846520347024
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S0_step180",
+        "accuracy": 0.689625,
+        "pass_at_32": 0.932,
+        "mean_response_tokens": 426.2821875,
+        "truncation_rate": 0.0055,
+        "F": 0,
+        "E": 0.08206926672801952,
+        "F_beyond": -0.08206926672801952
+      }
+    ],
+    "S1": [
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step020",
+        "accuracy": 0.5173125,
+        "pass_at_32": 0.928,
+        "mean_response_tokens": 582.742125,
+        "truncation_rate": 0.0569375,
+        "F": 0,
+        "E": 0.12813448869415042,
+        "F_beyond": -0.12813448869415042
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step040",
+        "accuracy": 0.6008125,
+        "pass_at_32": 0.926,
+        "mean_response_tokens": 498.0938125,
+        "truncation_rate": 0.03125,
+        "F": 1,
+        "E": 0.1130700224238675,
+        "F_beyond": 0.8869299775761325
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step060",
+        "accuracy": 0.636,
+        "pass_at_32": 0.942,
+        "mean_response_tokens": 451.237375,
+        "truncation_rate": 0.0174375,
+        "F": 0,
+        "E": 0.10649380703000469,
+        "F_beyond": -0.10649380703000469
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step080",
+        "accuracy": 0.6475625,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 446.2841875,
+        "truncation_rate": 0.014,
+        "F": 0,
+        "E": 0.08423422372493726,
+        "F_beyond": -0.08423422372493726
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step100",
+        "accuracy": 0.658375,
+        "pass_at_32": 0.936,
+        "mean_response_tokens": 428.728,
+        "truncation_rate": 0.010875,
+        "F": 0,
+        "E": 0.09718520734336841,
+        "F_beyond": -0.09718520734336841
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step120",
+        "accuracy": 0.6665625,
+        "pass_at_32": 0.948,
+        "mean_response_tokens": 424.6225625,
+        "truncation_rate": 0.0125,
+        "F": 0,
+        "E": 0.08012212539292456,
+        "F_beyond": -0.08012212539292456
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step140",
+        "accuracy": 0.67825,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 426.4975625,
+        "truncation_rate": 0.0109375,
+        "F": 0,
+        "E": 0.08569387935155956,
+        "F_beyond": -0.08569387935155956
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step160",
+        "accuracy": 0.68,
+        "pass_at_32": 0.932,
+        "mean_response_tokens": 427.615375,
+        "truncation_rate": 0.0090625,
+        "F": 0,
+        "E": 0.0872101140505315,
+        "F_beyond": -0.0872101140505315
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S1_step180",
+        "accuracy": 0.6896875,
+        "pass_at_32": 0.938,
+        "mean_response_tokens": 435.977875,
+        "truncation_rate": 0.010375,
+        "F": 0,
+        "E": 0.09166171786618957,
+        "F_beyond": -0.09166171786618957
+      }
+    ],
+    "S2": [
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step020",
+        "accuracy": 0.5059375,
+        "pass_at_32": 0.92,
+        "mean_response_tokens": 589.8148125,
+        "truncation_rate": 0.0598125,
+        "F": 0,
+        "E": 0.11665113415559315,
+        "F_beyond": -0.11665113415559315
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step040",
+        "accuracy": 0.6009375,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 522.4288125,
+        "truncation_rate": 0.04025,
+        "F": 0,
+        "E": 0.12167979080492558,
+        "F_beyond": -0.12167979080492558
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step060",
+        "accuracy": 0.632625,
+        "pass_at_32": 0.932,
+        "mean_response_tokens": 459.785,
+        "truncation_rate": 0.022625,
+        "F": 0,
+        "E": 0.11382230133377383,
+        "F_beyond": -0.11382230133377383
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step080",
+        "accuracy": 0.64475,
+        "pass_at_32": 0.93,
+        "mean_response_tokens": 437.9614375,
+        "truncation_rate": 0.016125,
+        "F": 0,
+        "E": 0.11583093416370305,
+        "F_beyond": -0.11583093416370305
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step100",
+        "accuracy": 0.6575,
+        "pass_at_32": 0.944,
+        "mean_response_tokens": 427.1778125,
+        "truncation_rate": 0.013375,
+        "F": 0,
+        "E": 0.11591587199026608,
+        "F_beyond": -0.11591587199026608
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step120",
+        "accuracy": 0.668875,
+        "pass_at_32": 0.938,
+        "mean_response_tokens": 423.5541875,
+        "truncation_rate": 0.011125,
+        "F": 0,
+        "E": 0.10068057631408368,
+        "F_beyond": -0.10068057631408368
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step140",
+        "accuracy": 0.6801875,
+        "pass_at_32": 0.936,
+        "mean_response_tokens": 416.2124375,
+        "truncation_rate": 0.00925,
+        "F": 0,
+        "E": 0.10461221110983591,
+        "F_beyond": -0.10461221110983591
+      },
+      {
+        "arm_id": "T31-N-ALIGNED-FRESH-S2_step160",
+        "accuracy": 0.6811875,
+        "pass_at_32": 0.94,
+        "mean_response_tokens": 399.027625,
+        "truncation_rate": 0.0071875,
+        "F": 0,
+        "E": 0.10855916382538139,
+        "F_beyond": -0.10855916382538139
+      }
+    ]
+  }
+}
